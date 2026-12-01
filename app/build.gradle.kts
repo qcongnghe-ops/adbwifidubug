@@ -11,8 +11,9 @@ android {
         applicationId = "com.example.adbwifiinstaller"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
+        versionCode = buildNumber
+        versionName = "1.0.$buildNumber"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -87,5 +88,5 @@ dependencies {
 
     // ADB over Wi-Fi & Android 11+ Wireless Pairing
     implementation("com.github.MuntashirAkon:libadb-android:3.1.0")
-    implementation("org.bouncycastle:bcpkix-jdk15on:1.70")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
 }

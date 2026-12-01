@@ -55,6 +55,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
           name: Phiên bản v1.0.${{ github.run_number }} (Release)
           body: |
             ### Tự động đóng gói bản Release APK có chữ ký số
