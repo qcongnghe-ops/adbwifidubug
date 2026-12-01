@@ -139,7 +139,7 @@ class AdbControllerViewModel : ViewModel() {
             currentStep = 2
             updateStep(2, StepStatus.RUNNING, "Đang khởi tạo PackageInstaller session...")
             val createOut = executeShell("pm install-create -r -t -S $fileSize")
-            val sessionId = Regex("\[(\d+)]").find(createOut)?.groupValues?.get(1)
+            val sessionId = Regex("\\[(\\d+)\\]").find(createOut)?.groupValues?.get(1)
                 ?: throw Exception("Không tạo được session: $createOut")
             updateStep(2, StepStatus.SUCCESS, "Session ID: $sessionId", "adb shell pm install-create -S $fileSize")
 

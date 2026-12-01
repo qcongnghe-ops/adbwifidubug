@@ -382,7 +382,7 @@ fun QuickShellPresetsSection(
             onDismissRequest = { commandToDelete = null },
             shape = RoundedCornerShape(16.dp),
             title = { Text("Xóa nút lệnh?") },
-            text = { Text("Xóa nút "${target.title}" (${target.command})?") },
+            text = { Text("Xóa nút \"${target.title}\" (${target.command})?") },
             confirmButton = {
                 Button(
                     onClick = {
