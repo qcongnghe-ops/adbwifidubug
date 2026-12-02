@@ -110,6 +110,8 @@ fun TimelineItemView(step: TimelineStep, isLast: Boolean) {
 @Composable
 fun DeviceScannerSection(
     devices: List<DiscoveredDevice>,
+    connectionStatus: String,
+    isConnecting: Boolean,
     onConnectClick: (String, Int) -> Unit,
     onPairSubmit: (String, Int, String) -> Unit
 ) {
@@ -125,6 +127,7 @@ fun DeviceScannerSection(
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Kết nối thủ công (IP & Port):", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Android 11+: ghép nối bằng cổng và mã ghép nối, sau đó dùng cổng kết nối ở màn hình Gỡ lỗi Wi-Fi. Hai cổng có thể khác nhau. Tivi cũ có thể dùng cổng 5555.", fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = manualIp,
@@ -145,7 +148,8 @@ fun DeviceScannerSection(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { onConnectClick(manualIp.trim(), manualPort.toIntOrNull() ?: 5555) },
+                        onClick = { onConnectClick(manualIp.trim(), manualPort.toInt()) },
+                        enabled = !isConnecting && manualIp.isNotBlank() && (manualPort.toIntOrNull()?.let { it in 1..65535 } == true),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0066CC)),
                         modifier = Modifier.weight(1f)
@@ -155,8 +159,9 @@ fun DeviceScannerSection(
                     OutlinedButton(
                         onClick = {
                             pairingCode = ""
-                            deviceToPair = DiscoveredDevice("Thủ công", manualIp.trim(), manualPort.toIntOrNull() ?: 37000, true)
+                            deviceToPair = DiscoveredDevice("Thủ công", manualIp.trim(), manualPort.toInt(), true)
                         },
+                        enabled = !isConnecting && manualIp.isNotBlank() && (manualPort.toIntOrNull()?.let { it in 1..65535 } == true),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -165,6 +170,8 @@ fun DeviceScannerSection(
                 }
             }
         }
+
+        Text(connectionStatus, fontSize = 13.sp)
 
         Text("Thiết bị tự động quét trong mạng LAN (mDNS):", fontWeight = FontWeight.Bold, fontSize = 14.sp)
 
@@ -188,6 +195,7 @@ fun DeviceScannerSection(
                         Text("${device.ip}:${device.port}", fontSize = 12.sp, color = Color.Gray)
                     }
                     Button(
+                        enabled = !isConnecting,
                         onClick = {
                             if (device.isPairingMode) {
                                 pairingCode = ""
@@ -218,7 +226,7 @@ fun DeviceScannerSection(
                     Text("Nhập mã ghép nối 6 chữ số hiển thị trên máy ${target.ip}:${target.port}:")
                     OutlinedTextField(
                         value = pairingCode,
-                        onValueChange = { if (it.length <= 6) pairingCode = it },
+                        onValueChange = { if (it.length <= 6 && it.all { digit -> digit in '0'..'9' }) pairingCode = it },
                         label = { Text("Mã 6 số (VD: 482910)") },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp)

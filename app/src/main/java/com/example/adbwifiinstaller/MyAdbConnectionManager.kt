@@ -1,7 +1,6 @@
 package com.example.adbwifiinstaller
 
 import android.content.Context
-import android.os.Build
 import io.github.muntashirakon.adb.AbsAdbConnectionManager
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
@@ -16,6 +15,7 @@ import java.security.cert.Certificate
 import java.security.cert.CertificateFactory
 import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Date
+import java.util.concurrent.TimeUnit
 
 class MyAdbConnectionManager(context: Context) : AbsAdbConnectionManager() {
     private val privateKeyFile = File(context.filesDir, "adb_private.key")
@@ -25,7 +25,7 @@ class MyAdbConnectionManager(context: Context) : AbsAdbConnectionManager() {
     private var mCertificate: Certificate? = null
 
     init {
-        api = Build.VERSION.SDK_INT
+        setTimeout(60, TimeUnit.SECONDS)
         loadOrGenerateKeys()
     }
 

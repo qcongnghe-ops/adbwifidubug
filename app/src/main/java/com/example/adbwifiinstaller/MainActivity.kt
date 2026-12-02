@@ -51,6 +51,8 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
 
     val isConnected by viewModel.isConnected.collectAsState()
     val connectedTarget by viewModel.connectedTarget.collectAsState()
+    val connectionStatus by viewModel.connectionStatus.collectAsState()
+    val isConnecting by viewModel.isConnecting.collectAsState()
     val timelineSteps by viewModel.timelineSteps.collectAsState()
     val isInstalling by viewModel.isInstalling.collectAsState()
     val terminalLogs by viewModel.terminalLogs.collectAsState()
@@ -127,6 +129,8 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
                     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         DeviceScannerSection(
                             devices = discoveredDevices,
+                            connectionStatus = connectionStatus,
+                            isConnecting = isConnecting,
                             onConnectClick = { ip, port ->
                                 scope.launch {
                                     viewModel.connectDevice(ip, port)

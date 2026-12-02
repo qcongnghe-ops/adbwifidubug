@@ -4,10 +4,13 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class AdbControllerViewModel : ViewModel() {
 
@@ -23,10 +26,17 @@ class AdbControllerViewModel : ViewModel() {
     private val _connectedTarget = MutableStateFlow("Chưa kết nối")
     val connectedTarget = _connectedTarget.asStateFlow()
 
+    private val _connectionStatus = MutableStateFlow("Chưa kết nối. Hãy nhập địa chỉ và cổng trên tivi.")
+    val connectionStatus = _connectionStatus.asStateFlow()
+
+    private val _isConnecting = MutableStateFlow(false)
+    val isConnecting = _isConnecting.asStateFlow()
+
     private val _isInstalling = MutableStateFlow(false)
     val isInstalling = _isInstalling.asStateFlow()
 
     private var adbManager: MyAdbConnectionManager? = null
+    private val connectionMutex = Mutex()
 
     init {
         resetTimeline("app.apk")
@@ -61,32 +71,62 @@ class AdbControllerViewModel : ViewModel() {
         }
     }
 
-    suspend fun pairDevice(ip: String, pairingPort: Int, pairingCode: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun pairDevice(ip: String, pairingPort: Int, pairingCode: String) = connectionMutex.withLock {
+        _isConnecting.value = true
+        _connectionStatus.value = "Đang ghép nối với $ip:$pairingPort..."
         try {
-            appendLog("$ adb pair $ip:$pairingPort $pairingCode")
-            val success = adbManager?.pair(ip, pairingPort, pairingCode) ?: false
-            appendLog(if (success) "-> Ghép nối thành công! Hãy bấm Kết nối." else "-> Ghép nối thất bại.")
-            success
+            withContext(Dispatchers.IO) {
+                val manager = checkNotNull(adbManager) { "ADB chưa được khởi tạo" }
+                appendLog("$ adb pair $ip:$pairingPort")
+                check(manager.pair(ip, pairingPort, pairingCode)) { "Ghép nối thất bại" }
+                _connectionStatus.value = "Ghép nối thành công. Nhập cổng kết nối trên màn hình Gỡ lỗi Wi-Fi, rồi bấm Kết nối."
+                appendLog("-> ${_connectionStatus.value}")
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            appendLog("-> Lỗi ghép nối: ${e.message}")
-            false
+            _connectionStatus.value = "Lỗi ghép nối: ${e.message ?: e.javaClass.simpleName}"
+            appendLog("-> ${_connectionStatus.value}")
+        } finally {
+            _isConnecting.value = false
         }
     }
 
-    suspend fun connectDevice(ip: String, port: Int) = withContext(Dispatchers.IO) {
+    suspend fun connectDevice(ip: String, port: Int) = connectionMutex.withLock {
+        _isConnecting.value = true
+        _connectionStatus.value = "Đang kết nối $ip:$port. Nếu tivi hỏi quyền, hãy chọn Cho phép."
         try {
-            appendLog("$ adb connect $ip:$port")
-            val connected = adbManager?.connect(ip, port) ?: false
-            _isConnected.value = connected
-            if (connected) {
-                _connectedTarget.value = "$ip:$port"
-                appendLog("-> Đã kết nối thành công tới $ip:$port")
-            } else {
-                appendLog("-> Không thể kết nối. Hãy kiểm tra popup trên máy nhận.")
+            withContext(Dispatchers.IO) {
+                val manager = checkNotNull(adbManager) { "ADB chưa được khởi tạo" }
+                val target = "$ip:$port"
+                if (manager.isConnected && _connectedTarget.value == target) {
+                    _isConnected.value = true
+                    _connectionStatus.value = "Đã kết nối tới $target"
+                    return@withContext
+                }
+                manager.disconnect()
+                _isConnected.value = false
+                _connectedTarget.value = "Chưa kết nối"
+                appendLog("$ adb connect $target")
+                if (!manager.connect(ip, port)) {
+                    manager.disconnect()
+                    error("Hết thời gian chờ. Kiểm tra cổng kết nối và xác nhận trên tivi.")
+                }
+                _isConnected.value = true
+                _connectedTarget.value = target
+                _connectionStatus.value = "Đã kết nối tới $target"
+                appendLog("-> ${_connectionStatus.value}")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _isConnected.value = false
-            appendLog("-> Lỗi kết nối: ${e.message}")
+            _connectedTarget.value = "Chưa kết nối"
+            val detail = e.message ?: e.cause?.message ?: e.javaClass.simpleName
+            _connectionStatus.value = "Lỗi kết nối: $detail"
+            appendLog("-> ${_connectionStatus.value}")
+        } finally {
+            _isConnecting.value = false
         }
     }
 

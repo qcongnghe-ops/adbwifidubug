@@ -3,3 +3,5 @@
 -dontwarn io.github.muntashirakon.adb.**
 -keep class org.bouncycastle.** { *; }
 -dontwarn org.bouncycastle.**
+-keep class org.conscrypt.** { *; }
+-dontwarn org.conscrypt.**
