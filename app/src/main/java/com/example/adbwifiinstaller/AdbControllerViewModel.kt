@@ -5,10 +5,14 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -157,6 +161,7 @@ class AdbControllerViewModel : ViewModel() {
         _isInstalling.value = true
         resetTimeline(fileName)
         var currentStep = 1
+        var activeSessionId: String? = null
 
         try {
             updateStep(1, StepStatus.RUNNING, "Đang kiểm tra kênh giao tiếp ADB...")
@@ -172,30 +177,35 @@ class AdbControllerViewModel : ViewModel() {
             val createCmd = "pm install-create -r -t -S $fileSize"
             updateStep(2, StepStatus.RUNNING, "Đang khởi tạo phiên cài đặt (${fileSize / 1024} KB)...", "adb shell $createCmd")
 
-            val createStream = adbManager!!.openStream("shell:$createCmd")
-            val createOut = createStream.openInputStream().bufferedReader().use { it.readText() }
-            createStream.close()
+            val createOut = executeInstallShell(createCmd)
 
             val sessionId = Regex("\\[(\\d+)\\]").find(createOut)?.groupValues?.get(1)
                 ?: throw Exception("Không tạo được Session cài đặt: $createOut")
+            activeSessionId = sessionId
             updateStep(2, StepStatus.SUCCESS, "Đã cấp mã phiên cài đặt: Session [$sessionId]")
 
             currentStep = 3
-            val writeCmd = "package:install-write -S $fileSize $sessionId base.apk -"
+            val writeCmd = "cmd package install-write -S $fileSize $sessionId base.apk -"
             updateStep(3, StepStatus.RUNNING, "Đang bơm luồng dữ liệu APK qua Wi-Fi...", "adb exec $writeCmd")
 
-            val writeStream = adbManager!!.openStream("exec:cmd package install-write -S $fileSize $sessionId base.apk -")
-            context.contentResolver.openInputStream(fileUri)?.use { input ->
-                writeStream.openOutputStream().use { output ->
-                    input.copyTo(output, bufferSize = 65536)
-                    output.flush()
+            withTimeout(10 * 60 * 1000L) {
+                runInterruptible(Dispatchers.IO) {
+                    adbManager!!.openStream("exec:$writeCmd").use { writeStream ->
+                        val input = context.contentResolver.openInputStream(fileUri)
+                            ?: error("Không thể mở tệp APK.")
+                        input.use {
+                            var lastPercent = -1
+                            ApkTransfer.send(it, writeStream.openOutputStream(), fileSize) { sent ->
+                                val percent = (sent * 100 / fileSize).toInt()
+                                if (percent != lastPercent) {
+                                    updateStep(3, StepStatus.RUNNING, "Đã truyền $percent% ($sent/$fileSize byte)")
+                                    lastPercent = percent
+                                }
+                            }
+                        }
+                        ApkTransfer.readResult(writeStream.openInputStream())
+                    }
                 }
-            }
-            val writeResult = writeStream.openInputStream().bufferedReader().use { it.readText() }
-            writeStream.close()
-
-            if (!writeResult.contains("Success", ignoreCase = true)) {
-                throw Exception("Lỗi truyền dữ liệu: $writeResult")
             }
             updateStep(3, StepStatus.SUCCESS, "Đã truyền xong 100% dữ liệu ($fileName)")
 
@@ -203,21 +213,43 @@ class AdbControllerViewModel : ViewModel() {
             val commitCmd = "pm install-commit $sessionId"
             updateStep(4, StepStatus.RUNNING, "Hệ thống đích đang xác minh chữ ký và cài đặt...", "adb shell $commitCmd")
 
-            val commitStream = adbManager!!.openStream("shell:$commitCmd")
-            val commitOut = commitStream.openInputStream().bufferedReader().use { it.readText() }
-            commitStream.close()
+            val commitOut = executeInstallShell(commitCmd)
 
-            if (commitOut.contains("Success", ignoreCase = true)) {
+            if (commitOut.startsWith("Success", ignoreCase = true)) {
+                activeSessionId = null
                 updateStep(4, StepStatus.SUCCESS, "Cài đặt thành công ứng dụng $fileName!")
                 appendLog("-> Cài đặt thành công: $fileName")
             } else {
                 throw Exception("Cài đặt thất bại: $commitOut")
             }
+        } catch (e: TimeoutCancellationException) {
+            updateStep(currentStep, StepStatus.ERROR, "Hết thời gian chờ tivi. Kiểm tra mạng và thử lại.")
+            appendLog("-> Hết thời gian chờ tivi ở bước $currentStep.")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             updateStep(currentStep, StepStatus.ERROR, "Lỗi: ${e.message ?: "Không xác định"}")
             appendLog("-> Lỗi cài APK: ${e.message}")
         } finally {
+            activeSessionId?.let { sessionId ->
+                withContext(NonCancellable) {
+                    try {
+                        executeInstallShell("pm install-abandon $sessionId")
+                    } catch (e: Exception) {
+                        appendLog("-> Không thể hủy phiên cài đặt $sessionId: ${e.message ?: e.javaClass.simpleName}")
+                    }
+                }
+            }
             _isInstalling.value = false
+        }
+    }
+
+    private suspend fun executeInstallShell(command: String): String = withTimeout(3 * 60 * 1000L) {
+        runInterruptible(Dispatchers.IO) {
+            checkNotNull(adbManager) { "ADB chưa được khởi tạo" }.openStream("shell:$command").use { stream ->
+                stream.openInputStream().bufferedReader().readLine()
+                    ?: error("Tivi không trả về kết quả cho lệnh $command.")
+            }
         }
     }
 
