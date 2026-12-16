@@ -56,11 +56,21 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
     val timelineSteps by viewModel.timelineSteps.collectAsState()
     val isInstalling by viewModel.isInstalling.collectAsState()
     val terminalLogs by viewModel.terminalLogs.collectAsState()
+    val packageList by viewModel.packageList.collectAsState()
+    val disabledPackages by viewModel.disabledPackages.collectAsState()
+    val isLoadingPackages by viewModel.isLoadingPackages.collectAsState()
+    val homeLaunchers by viewModel.homeLaunchers.collectAsState()
+    val currentHome by viewModel.currentHome.collectAsState()
+    val isLoadingHome by viewModel.isLoadingHome.collectAsState()
+    val settingHomeTarget by viewModel.settingHomeTarget.collectAsState()
+    val homeStatus by viewModel.homeStatus.collectAsState()
+    val homeStatusIsError by viewModel.homeStatusIsError.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedFileUri by remember { mutableStateOf<Uri?>(null) }
     var selectedFileName by remember { mutableStateOf("Chưa chọn file APK nào") }
     var commandInput by remember { mutableStateOf("") }
+    var pickerError by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         viewModel.initManager(context)
@@ -70,11 +80,10 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
         }
     }
 
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
+    fun handlePickedApk(uri: Uri?) {
         uri?.let {
             selectedFileUri = it
+            pickerError = null
             context.contentResolver.query(it, null, null, null, null)?.use { cursor ->
                 val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (cursor.moveToFirst() && nameIndex >= 0) {
@@ -84,6 +93,16 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
             viewModel.resetTimeline(selectedFileName)
         }
     }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? -> handlePickedApk(uri) }
+
+    // Một số TV box không có DocumentsUI xử lý OPEN_DOCUMENT (app crash nếu
+    // launch thẳng): thử GET_CONTENT dự phòng trước khi báo lỗi.
+    val fallbackPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? -> handlePickedApk(uri) }
 
     Scaffold(
         topBar = {
@@ -138,7 +157,24 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
                             },
                             onPairSubmit = { ip, port, code ->
                                 scope.launch {
-                                    viewModel.pairDevice(ip, port, code)
+                                    val paired = viewModel.pairDevice(ip, port, code)
+                                    if (paired) {
+                                        // Cổng ghép nối khác cổng Kết nối (TLS) và
+                                        // không được nhập tay lại: tìm đúng thiết bị
+                                        // (cùng IP, không phải mode ghép nối) trong
+                                        // danh sách mDNS và kết nối ngay bằng cổng đó.
+                                        // Ưu tiên _adb-tls-connect; _adb._tcp (5555) chỉ
+                                        // dùng nếu không có cổng TLS.
+                                        val tlsTarget = discoveredDevices.firstOrNull {
+                                            it.ip == ip && !it.isPairingMode && it.port != 5555
+                                        }
+                                        val target = tlsTarget ?: discoveredDevices.firstOrNull {
+                                            it.ip == ip && !it.isPairingMode
+                                        }
+                                        if (target != null) {
+                                            viewModel.connectDevice(target.ip, target.port)
+                                        }
+                                    }
                                 }
                             }
                         )
@@ -165,7 +201,19 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
                                     Text(selectedFileName, fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                                 Button(
-                                    onClick = { filePickerLauncher.launch(arrayOf("application/vnd.android.package-archive")) },
+                                    onClick = {
+                                        try {
+                                            filePickerLauncher.launch(arrayOf("application/vnd.android.package-archive"))
+                                        } catch (e: android.content.ActivityNotFoundException) {
+                                            try {
+                                                fallbackPickerLauncher.launch("application/vnd.android.package-archive")
+                                            } catch (_: android.content.ActivityNotFoundException) {
+                                                pickerError =
+                                                    "Thiết bị này không có ứng dụng chọn tệp (DocumentsUI). " +
+                                                        "Hãy dùng ứng dụng này trên điện thoại, hoặc chép APK vào máy đích rồi cài bằng adb/pm install."
+                                            }
+                                        }
+                                    },
                                     enabled = !isInstalling,
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
@@ -173,6 +221,14 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
                                     Spacer(Modifier.width(6.dp))
                                     Text("Chọn APK")
                                 }
+                            }
+                            pickerError?.let { errorText ->
+                                Text(
+                                    errorText,
+                                    color = Color(0xFFD32F2F),
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
                             }
                         }
 
@@ -218,12 +274,47 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
                         }
 
                         QuickShellPresetsSection(
-                            currentInputText = commandInput,
                             onExecuteCommand = { cmd, label ->
                                 scope.launch { viewModel.runCustomCommand(cmd, label) }
                             },
                             onFillCommandToInput = { cmd ->
                                 commandInput = cmd
+                            }
+                        )
+
+                        HomeLauncherSection(
+                            isConnected = isConnected,
+                            launchers = homeLaunchers,
+                            currentHome = currentHome,
+                            isLoading = isLoadingHome,
+                            settingHomeTarget = settingHomeTarget,
+                            status = homeStatus,
+                            statusIsError = homeStatusIsError,
+                            onRefresh = {
+                                scope.launch { viewModel.refreshHomeLaunchers() }
+                            },
+                            onSetHome = { launcher ->
+                                scope.launch { viewModel.setHomeLauncher(launcher) }
+                            }
+                        )
+
+                        AppManagerSection(
+                            isConnected = isConnected,
+                            packages = packageList,
+                            disabledPackages = disabledPackages,
+                            isLoading = isLoadingPackages,
+                            currentHomePackage = currentHome?.packageName,
+                            onRefresh = { includeSystem ->
+                                scope.launch { viewModel.refreshPackageList(includeSystem) }
+                            },
+                            onDisable = { pkg ->
+                                scope.launch { viewModel.disablePackage(pkg) }
+                            },
+                            onEnable = { pkg ->
+                                scope.launch { viewModel.enablePackage(pkg) }
+                            },
+                            onUninstall = { pkg ->
+                                scope.launch { viewModel.uninstallPackage(pkg) }
                             }
                         )
 
