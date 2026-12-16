@@ -2,7 +2,9 @@ package com.example.adbwifiinstaller
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -57,6 +59,50 @@ class ApkTransferTest {
             }
         }
         assertEquals("Success: streamed 12 bytes", ApkTransfer.readResult(input))
+    }
+
+    @Test
+    fun readShellOutputReturnsDataCollectedBeforeStreamClosedException() {
+        // libadb ném IOException("Stream closed.") khi peer đóng stream
+        // ngay sau packet cuối: output đã đọc phải được giữ nguyên.
+        val data = "Success: created install session [1234567]\n".toByteArray()
+        val input = object : InputStream() {
+            var sent = false
+            override fun read(): Int = throw UnsupportedOperationException()
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (!sent) {
+                    sent = true
+                    data.copyInto(b, off)
+                    return data.size
+                }
+                throw java.io.IOException("Stream closed.")
+            }
+        }
+        val output = ApkTransfer.readShellOutput(input)
+        assertEquals("Success: created install session [1234567]\n", output)
+        assertEquals("1234567", ApkTransfer.extractInstallSessionId(output))
+    }
+
+    @Test
+    fun readShellOutputRethrowsInterruptAsIOException() {
+        val input = object : InputStream() {
+            override fun read(): Int = throw UnsupportedOperationException()
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                throw java.io.IOException(InterruptedException("timeout"))
+            }
+        }
+        val e = assertThrows(java.io.IOException::class.java) { ApkTransfer.readShellOutput(input) }
+        assertTrue(e.cause is InterruptedException)
+    }
+
+    @Test
+    fun extractInstallSessionIdFindsIdOnLaterLineAndRejectsErrors() {
+        assertEquals(
+            "42",
+            ApkTransfer.extractInstallSessionId("Warning: something\nSuccess: created install session [42]\n")
+        )
+        assertNull(ApkTransfer.extractInstallSessionId("Error: failed to create session: No space left on device"))
+        assertNull(ApkTransfer.extractInstallSessionId(""))
     }
 
     @Test
