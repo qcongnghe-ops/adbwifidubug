@@ -68,23 +68,7 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          
-      - name: Tự động tạo GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          target_commitish: ${{ github.sha }}
-          name: Phiên bản v1.0.${{ github.run_number }} (Release AAB)
-          body: |
-            ### Tự động đóng gói bản Release AAB có chữ ký số
-            - **Mã phiên bản (Build):** #${{ github.run_number }}
-            - **Tính năng:** Tự động quét IP (mDNS), ghép nối mã 6 số Android 11+, cài đặt APK qua Timeline, điều khiển từ xa & lưu nút lệnh Shell tùy chỉnh.
-            - Tệp `.aab` bên dưới dùng để tải lên **Google Play Console**.
-          files: release_output/*.aab
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Đóng gói link tải file AAB (Artifact)
         uses: actions/upload-artifact@v4
         with:
