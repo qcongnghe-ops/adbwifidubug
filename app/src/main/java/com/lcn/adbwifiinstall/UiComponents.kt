@@ -449,6 +449,8 @@ fun PresetCommandsSection(
 
     LaunchedEffect(reloadRequested) {
         if (reloadRequested > 0) {
+            // Đợi danh sách đang tải xong (nếu có) rồi mới load lại để yêu cầu không bị bỏ qua.
+            while (isRunning || isLoadingMetadata) kotlinx.coroutines.delay(200)
             reloadRequested = 0
             val preset = lastPreset
             if (preset != null) {
