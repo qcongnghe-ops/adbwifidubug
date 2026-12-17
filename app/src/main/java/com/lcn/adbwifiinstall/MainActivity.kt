@@ -2,6 +2,8 @@ package com.lcn.adbwifiinstall
 
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,10 +28,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import kotlinx.coroutines.launch
 
+// Đơn vị quảng cáo AdMob: biểu ngữ cuối màn hình và quảng cáo khi mở ứng dụng.
+private const val ADMOB_BANNER_UNIT_ID = "ca-app-pub-9011954344364391/1151347718"
+private const val ADMOB_APP_OPEN_UNIT_ID = "ca-app-pub-9011954344364391/5432364340"
+
 class MainActivity : ComponentActivity() {
+    private var appOpenAd: InterstitialAd? = null
+    private var appOpenRetry = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -37,7 +57,82 @@ class MainActivity : ComponentActivity() {
                 MainAppScreen()
             }
         }
+        MobileAds.initialize(this) {}
+        loadAppOpenAd()
     }
+
+    override fun onStart() {
+        super.onStart()
+        showAppOpenAdIfResumed()
+    }
+
+    /** Tải quảng cáo toàn màn hình khi mở ứng dụng; tự thử lại vài lần nếu chưa có fill. */
+    private fun loadAppOpenAd() {
+        if (isFinishing || isDestroyed) return
+        InterstitialAd.load(
+            this,
+            ADMOB_APP_OPEN_UNIT_ID,
+            AdRequest.Builder().build(),
+            object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) {
+                    appOpenAd = ad
+                    appOpenRetry = 0
+                    ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+                        override fun onAdDismissedFullScreenContent() {
+                            appOpenAd = null
+                        }
+
+                        override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                            appOpenAd = null
+                        }
+                    }
+                    showAppOpenAdIfResumed()
+                }
+
+                override fun onAdFailedToLoad(adError: LoadAdError) {
+                    appOpenAd = null
+                    // Đơn vị quảng cáo mới thường chưa có fill ngay (mã lỗi 3 = NO_FILL):
+                    // thử lại với khoảng chờ tăng dần.
+                    if (appOpenRetry < 3 && !isFinishing && !isDestroyed) {
+                        appOpenRetry++
+                        Handler(Looper.getMainLooper()).postDelayed(
+                            { loadAppOpenAd() },
+                            5_000L * appOpenRetry
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    /** Chỉ hiện quảng cáo khi activity đang ở foreground để tránh lỗi hiển thị. */
+    private fun showAppOpenAdIfResumed() {
+        val ad = appOpenAd ?: return
+        if (!isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            ad.show(this)
+        }
+    }
+}
+
+/** Biểu ngữ AdMob ở chân trang, nằm dưới thanh tab Thiết bị / Cài APK / Điều khiển. */
+@Composable
+private fun BannerAdView(modifier: Modifier = Modifier) {
+    AndroidView(
+        // Khung cố định 50dp để biểu ngữ luôn có chỗ hiển thị kể cả khi ad chưa load xong.
+        modifier = modifier.fillMaxWidth().height(50.dp),
+        factory = { ctx ->
+            AdView(ctx).apply {
+                layoutParams = android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setAdSize(AdSize.BANNER)
+                adUnitId = ADMOB_BANNER_UNIT_ID
+                loadAd(AdRequest.Builder().build())
+            }
+        },
+        onRelease = { adView -> adView.destroy() }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,7 +182,7 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("ADB Wi-Fi Controller", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("ADB Wifi Control", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(
                             text = if (isConnected) "Đã kết nối: $connectedTarget" else "Chưa kết nối thiết bị",
                             fontSize = 12.sp,
@@ -98,25 +193,29 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
             )
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.WifiFind, contentDescription = null) },
-                    label = { Text("Thiết bị") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.InstallMobile, contentDescription = null) },
-                    label = { Text("Cài APK") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.Terminal, contentDescription = null) },
-                    label = { Text("Điều khiển & Shell") }
-                )
+            Column {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        icon = { Icon(Icons.Default.WifiFind, contentDescription = null) },
+                        label = { Text("Thiết bị") }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        icon = { Icon(Icons.Default.InstallMobile, contentDescription = null) },
+                        label = { Text("Cài APK") }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        icon = { Icon(Icons.Default.Terminal, contentDescription = null) },
+                        label = { Text("Điều khiển & Shell") }
+                    )
+                }
+                // Quảng cáo chân trang: nằm dưới các tab Thiết bị / Cài APK / Điều khiển.
+                BannerAdView()
             }
         }
     ) { padding ->
