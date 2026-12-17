@@ -1,10 +1,11 @@
 <p align="center">
-  <img src="demo/Screenshot_2026-12-17-13-29-04-95_22b91f622c68d9ca3cd4ff9b1123e8c0.jpg" width="15%" />
-  <img src="demo/Screenshot_2026-12-17-13-29-17-80_22b91f622c68d9ca3cd4ff9b1123e8c0.jpg" width="15%"/>
-  <img src="demo/Screenshot_2026-12-17-13-29-22-62_22b91f622c68d9ca3cd4ff9b1123e8c0.jpg" width="15%"/>
-  <img src="demo/Screenshot_2026-12-17-13-29-37-77_22b91f622c68d9ca3cd4ff9b1123e8c0.jpg" width="15%"/>
-  <img src="demo/Screenshot_2026-12-17-13-30-13-92_22b91f622c68d9ca3cd4ff9b1123e8c0.jpg" width="15%"/>
-  <img src="demo/Screenshot_2026-12-17-13-30-19-28_22b91f622c68d9ca3cd4ff9b1123e8c0.jpg" width="15%"/>
+  
+  <img src="demo/Screenshot_2026-12-17-13-29-17-80_22b91f622c68d9ca3cd4ff9b1123e8c0.jpg" width="18%"/>
+  <img src="demo/Screenshot_2026-12-17-13-29-22-62_22b91f622c68d9ca3cd4ff9b1123e8c0.jpg" width="18%"/>
+   <img src="demo/Screenshot_2026-12-17-13-30-19-28_22b91f622c68d9ca3cd4ff9b1123e8c0.jpg" width="18%"/>
+  <img src="demo/Screenshot_2026-12-17-13-29-04-95_22b91f622c68d9ca3cd4ff9b1123e8c0.jpg" width="18%"/>
+  <img src="demo/Screenshot_2026-12-17-13-30-13-92_22b91f622c68d9ca3cd4ff9b1123e8c0.jpg" width="18%"/>
+ 
 </p>
 
 # ADB Wi-Fi Installer & Remote Controller
