@@ -67,37 +67,33 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          
-      - name: Update README.md
+
+      - name: Cập nhật link tải APK lên README.md
         env:
-          TAG_NAME: ${{ github.event.release.tag_name }}
-          RELEASE_NAME: ${{ github.event.release.name }}
-          RELEASE_URL: ${{ github.event.release.html_url }}
-          RELEASE_BODY: ${{ github.event.release.body }}
-          PUBLISHED_AT: ${{ github.event.release.published_at }}
+          TAG: v1.0.${{ github.run_number }}
+          APK_NAME: AdbWifiInstaller-v1.0.${{ github.run_number }}-release.apk
+          REPO: ${{ github.repository }}
         run: |
           python3 -c '
           import os, re
 
-          tag = os.environ["TAG_NAME"]
-          name = os.environ["RELEASE_NAME"] or tag
-          url = os.environ["RELEASE_URL"]
-          body = os.environ["RELEASE_BODY"]
-          date = os.environ["PUBLISHED_AT"][:10]
+          tag = os.environ["TAG"]
+          apk_name = os.environ["APK_NAME"]
+          repo = os.environ["REPO"]
+          download_url = f"https://github.com{repo}/releases/download/{tag}/{apk_name}"
+          release_url = f"https://github.com{repo}/releases/tag/{tag}"
 
-          new_content = f"""<!-- RELEASE-START -->
-          ### 🚀 [{name}]({url}) (`{tag}`) - *{date}*
-
-          {body}
-
-          👉 **[Tải về tại đây]({url})**
-          <!-- RELEASE-END -->"""
+          new_content = f"""<!-- APK-START -->
+          ### 📱 Phiên bản mới nhất: `{tag}`
+          - 👉 **[Tải trực tiếp {apk_name}]({download_url})**
+          - 📋 [Xem chi tiết bản phát hành]({release_url})
+          <!-- APK-END -->"""
 
           with open("README.md", "r", encoding="utf-8") as f:
               readme = f.read()
 
           updated = re.sub(
-              r"<!-- RELEASE-START -->.*?<!-- RELEASE-END -->",
+              r"<!-- APK-START -->.*?<!-- APK-END -->",
               new_content,
               readme,
               flags=re.DOTALL
@@ -107,9 +103,9 @@ jobs:
               f.write(updated)
           '
 
-      - name: Commit and push changes
+      - name: Lưu và đẩy thay đổi README.md lên Repo
         run: |
           git config --local user.email "github-actions[bot]@https://github.com"
           git config --local user.name "github-actions[bot]"
           git add README.md
-          git diff --quiet && git diff --staged --quiet || (git commit -m "docs: cập nhật release ${{ github.event.release.tag_name }} lên README" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "docs: cập nhật link tải v1.0.${{ github.run_number }} [skip ci]" && git push)
