@@ -16,7 +16,7 @@ Workflow GitHub Actions build APK release đã ký và tạo bản phát hành k
 
 ## 📥 Tải ứng dụng (Download)
 <!-- APK-START -->
-### 📱 Phiên bản mới nhất: `v1.0.31`
-- 👉 **[Tải trực tiếp AdbWifiInstaller-v1.0.31-release.apk](https://github.comqcongnghe-ops/adbwifidubug/releases/download/v1.0.31/AdbWifiInstaller-v1.0.31-release.apk)**
-- 📋 [Xem chi tiết bản phát hành](https://github.comqcongnghe-ops/adbwifidubug/releases/tag/v1.0.31)
+### 📱 Phiên bản mới nhất: `v1.0.32`
+- 👉 **[Tải trực tiếp AdbWifiInstaller-v1.0.32-release.apk](https://github.com/qcongnghe-ops/adbwifidubug/releases/download/v1.0.32/AdbWifiInstaller-v1.0.32-release.apk)**
+- 📋 [Xem chi tiết bản phát hành](https://github.com/qcongnghe-ops/adbwifidubug/releases/tag/v1.0.32)
 <!-- APK-END -->
