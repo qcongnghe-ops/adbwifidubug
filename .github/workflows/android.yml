@@ -89,17 +89,24 @@ jobs:
           - 📋 [Xem chi tiết bản phát hành]({release_url})
           <!-- APK-END -->"""
 
-          with open("README.md", "r", encoding="utf-8") as f:
-              readme = f.read()
+          readme_path = "README.md"
+          if os.path.exists(readme_path):
+              with open(readme_path, "r", encoding="utf-8") as f:
+                  readme = f.read()
+          else:
+              readme = "# AdbWifiInstaller\n\n"
 
-          updated = re.sub(
-              r"<!-- APK-START -->.*?<!-- APK-END -->",
-              new_content,
-              readme,
-              flags=re.DOTALL
-          )
+          if "<!-- APK-START -->" in readme and "<!-- APK-END -->" in readme:
+              updated = re.sub(
+                  r"<!-- APK-START -->.*?<!-- APK-END -->",
+                  new_content,
+                  readme,
+                  flags=re.DOTALL
+              )
+          else:
+              updated = readme.rstrip() + "\n\n## 📥 Tải ứng dụng (Download)\n" + new_content + "\n"
 
-          with open("README.md", "w", encoding="utf-8") as f:
+          with open(readme_path, "w", encoding="utf-8") as f:
               f.write(updated)
           '
 
@@ -108,4 +115,9 @@ jobs:
           git config --local user.email "github-actions[bot]@https://github.com"
           git config --local user.name "github-actions[bot]"
           git add README.md
-          git diff --quiet && git diff --staged --quiet || (git commit -m "docs: cập nhật link tải v1.0.${{ github.run_number }} [skip ci]" && git push)
+          if ! git diff --staged --quiet; then
+            git commit -m "docs: cập nhật link tải v1.0.${{ github.run_number }} [skip ci]"
+            git push
+          else
+            echo "README.md không có thay đổi mới."
+          fi
