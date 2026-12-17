@@ -67,3 +67,49 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          
+      - name: Update README.md
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+          RELEASE_NAME: ${{ github.event.release.name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+          PUBLISHED_AT: ${{ github.event.release.published_at }}
+        run: |
+          python3 -c '
+          import os, re
+
+          tag = os.environ["TAG_NAME"]
+          name = os.environ["RELEASE_NAME"] or tag
+          url = os.environ["RELEASE_URL"]
+          body = os.environ["RELEASE_BODY"]
+          date = os.environ["PUBLISHED_AT"][:10]
+
+          new_content = f"""<!-- RELEASE-START -->
+          ### 🚀 [{name}]({url}) (`{tag}`) - *{date}*
+
+          {body}
+
+          👉 **[Tải về tại đây]({url})**
+          <!-- RELEASE-END -->"""
+
+          with open("README.md", "r", encoding="utf-8") as f:
+              readme = f.read()
+
+          updated = re.sub(
+              r"<!-- RELEASE-START -->.*?<!-- RELEASE-END -->",
+              new_content,
+              readme,
+              flags=re.DOTALL
+          )
+
+          with open("README.md", "w", encoding="utf-8") as f:
+              f.write(updated)
+          '
+
+      - name: Commit and push changes
+        run: |
+          git config --local user.email "github-actions[bot]@https://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add README.md
+          git diff --quiet && git diff --staged --quiet || (git commit -m "docs: cập nhật release ${{ github.event.release.tag_name }} lên README" && git push)
