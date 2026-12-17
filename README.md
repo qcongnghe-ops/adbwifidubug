@@ -14,3 +14,9 @@ Giao diện dễ dùng. Chức năng Set Home và Vô hiệu Home cũ
 
 Workflow GitHub Actions build APK release đã ký và tạo bản phát hành khi đẩy lên `main` hoặc chạy thủ công. Cần cấu hình các GitHub Secrets: `KEYSTORE_BASE64` (keystore mã hóa Base64), `KEYSTORE_PASSWORD`, `KEY_ALIAS` và `KEY_PASSWORD`. Bản phát hành dùng số lượt chạy workflow làm `versionCode` và phần cuối của `versionName`.
 
+## 📥 Tải ứng dụng (Download)
+<!-- APK-START -->
+### 📱 Phiên bản mới nhất: `v1.0.31`
+- 👉 **[Tải trực tiếp AdbWifiInstaller-v1.0.31-release.apk](https://github.comqcongnghe-ops/adbwifidubug/releases/download/v1.0.31/AdbWifiInstaller-v1.0.31-release.apk)**
+- 📋 [Xem chi tiết bản phát hành](https://github.comqcongnghe-ops/adbwifidubug/releases/tag/v1.0.31)
+<!-- APK-END -->
