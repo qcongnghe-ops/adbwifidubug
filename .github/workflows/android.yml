@@ -80,8 +80,8 @@ jobs:
           tag = os.environ["TAG"]
           apk_name = os.environ["APK_NAME"]
           repo = os.environ["REPO"]
-          download_url = f"https://github.com{repo}/releases/download/{tag}/{apk_name}"
-          release_url = f"https://github.com{repo}/releases/tag/{tag}"
+          download_url = f"https://github.com/{repo}/releases/download/{tag}/{apk_name}"
+          release_url = f"https://github.com/{repo}/releases/tag/{tag}"
 
           new_content = f"""<!-- APK-START -->
           ### 📱 Phiên bản mới nhất: `{tag}`
