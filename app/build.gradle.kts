@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.adbwifiinstaller"
+    namespace = "com.lcn.adbwifiinstall"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.adbwifiinstaller"
+        applicationId = "com.lcn.adbwifiinstall"
         minSdk = 26
         targetSdk = 34
         val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
