@@ -10,7 +10,7 @@ android {
     defaultConfig {
         applicationId = "com.lcn.adbwifiinstall"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
