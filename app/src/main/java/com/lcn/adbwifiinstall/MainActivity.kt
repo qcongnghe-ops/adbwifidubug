@@ -32,6 +32,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
@@ -49,6 +50,7 @@ private const val ADMOB_APP_OPEN_UNIT_ID = "ca-app-pub-9011954344364391/54323643
 class MainActivity : ComponentActivity() {
     private var appOpenAd: InterstitialAd? = null
     private var appOpenRetry = 0
+    private var isLoadingAppOpenAd = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,22 +66,27 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         showAppOpenAdIfResumed()
+        if (appOpenAd == null) loadAppOpenAd()
     }
 
     /** Tải quảng cáo toàn màn hình khi mở ứng dụng; tự thử lại vài lần nếu chưa có fill. */
     private fun loadAppOpenAd() {
-        if (isFinishing || isDestroyed) return
+        if (isLoadingAppOpenAd || appOpenAd != null || isFinishing || isDestroyed) return
+        isLoadingAppOpenAd = true
         InterstitialAd.load(
             this,
             ADMOB_APP_OPEN_UNIT_ID,
             AdRequest.Builder().build(),
             object : InterstitialAdLoadCallback() {
                 override fun onAdLoaded(ad: InterstitialAd) {
+                    isLoadingAppOpenAd = false
                     appOpenAd = ad
                     appOpenRetry = 0
                     ad.fullScreenContentCallback = object : FullScreenContentCallback() {
                         override fun onAdDismissedFullScreenContent() {
                             appOpenAd = null
+                            // Tải sẵn quảng cáo cho lần quay lại ứng dụng sau.
+                            loadAppOpenAd()
                         }
 
                         override fun onAdFailedToShowFullScreenContent(adError: AdError) {
@@ -90,6 +97,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onAdFailedToLoad(adError: LoadAdError) {
+                    isLoadingAppOpenAd = false
                     appOpenAd = null
                     // Đơn vị quảng cáo mới thường chưa có fill ngay (mã lỗi 3 = NO_FILL):
                     // thử lại với khoảng chờ tăng dần.
@@ -117,9 +125,10 @@ class MainActivity : ComponentActivity() {
 /** Biểu ngữ AdMob ở chân trang, nằm dưới thanh tab Thiết bị / Cài APK / Điều khiển. */
 @Composable
 private fun BannerAdView(modifier: Modifier = Modifier) {
+    // Chỉ giữ chỗ khi quảng cáo đã load được; lỗi thì co về 0 để nhường chỗ cho ứng dụng.
+    var adLoaded by remember { mutableStateOf(false) }
     AndroidView(
-        // Khung cố định 50dp để biểu ngữ luôn có chỗ hiển thị kể cả khi ad chưa load xong.
-        modifier = modifier.fillMaxWidth().height(50.dp),
+        modifier = modifier.fillMaxWidth().height(if (adLoaded) 50.dp else 0.dp),
         factory = { ctx ->
             AdView(ctx).apply {
                 layoutParams = android.view.ViewGroup.LayoutParams(
@@ -128,6 +137,15 @@ private fun BannerAdView(modifier: Modifier = Modifier) {
                 )
                 setAdSize(AdSize.BANNER)
                 adUnitId = ADMOB_BANNER_UNIT_ID
+                adListener = object : AdListener() {
+                    override fun onAdLoaded() {
+                        adLoaded = true
+                    }
+
+                    override fun onAdFailedToLoad(error: LoadAdError) {
+                        adLoaded = false
+                    }
+                }
                 loadAd(AdRequest.Builder().build())
             }
         },
@@ -193,8 +211,10 @@ fun MainAppScreen(viewModel: AdbControllerViewModel = viewModel()) {
             )
         },
         bottomBar = {
-            Column {
-                NavigationBar {
+            // Cả cụm tab + quảng cáo được đẩy lên trên vùng NAV của điện thoại,
+            // nhờ vậy quảng cáo chân trang không bị NAV che.
+            Column(modifier = Modifier.navigationBarsPadding()) {
+                NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },

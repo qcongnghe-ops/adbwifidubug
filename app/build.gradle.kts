@@ -10,7 +10,7 @@ android {
     defaultConfig {
         applicationId = "com.lcn.adbwifiinstall"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 34
         val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
@@ -40,12 +40,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Đóng gói ký hiệu gỡ lỗi native (từ conscrypt/ads...) để Play Console
+            // phân tích crash & ANR dễ hơn.
+            ndk {
+                debugSymbolLevel = "FULL"
+            }
             val releaseSigning = signingConfigs.findByName("release")
             if (releaseSigning?.storeFile != null && releaseSigning.storeFile!!.exists()) {
                 signingConfig = releaseSigning
-            }
-            ndk {
-                debugSymbolLevel = "FULL"
             }
         }
         debug {
